@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Lockfile invariants — the working notes
+:toc: none
+
+Two files:
+
+`audit.py`::
+  Grades an `actions.lock` at the three levels ADR-0003 defines. Run it on a
+  path, or with no argument to check this repository's lock:
++
+----
+python3 docs/lockfile-invariants/audit.py
+python3 docs/lockfile-invariants/audit.py some/other/actions.lock
+----
++
+Exit 0 = level 1 and 2 pass. Exit 1 = the runner would reject it. Level 3 is
+printed and never changes the exit status.
+
+`../decisions/0003-lockfiles-as-checked-sets.adoc`::
+  Why the levels are drawn where they are, with the measurement that moved them.
+
+== The one thing to remember
+
+Do not add a rule because it is tidy. The two hand-maintained locks in the
+estate (echidna 29/45, gitbot-fleet 6/21) violate `commit = sha1(pin)` while
+running green, so that property describes the *generator*, not validity.
+`audit.py` reports it under `note` and never grades it.
+
+Corollary: never hand-repair a generated lock. Regenerate it. A generated lock is
+in the accepted shape by construction, which is why this repository's lock was
+never the thing that broke.

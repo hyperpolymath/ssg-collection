@@ -2,6 +2,11 @@
 # This workflow is managed by gh actions-lock.
 name: Governance
 
+# This pin starts. Verify with `gh api .../runs/<id> -q .referenced_workflows`
+# before changing it: the metadatastician/standards pins merged in #77 resolve
+# to an EMPTY referenced_workflows here and fail with zero jobs, which reads like
+# a governance finding and is not one. See .github/workflows/secret-scanner.yml.
+
 on:
   push:
     branches: [main, master]

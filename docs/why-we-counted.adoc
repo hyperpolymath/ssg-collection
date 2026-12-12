@@ -1,0 +1,121 @@
+= Why we counted instead of guessing
+:toc: none
+:icons: font
+
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath)
+
+A true story from one afternoon, in four ideas.
+
+== 1. Counting replaces looking
+
+Three alarms went off. They all said "failed after 2 seconds".
+
+The obvious move is: change something, run it again, see if it goes green. That
+works, but it is slow and it teaches you almost nothing. After five tries you
+know five things that *don't* work. You do not know *why*.
+
+The mathematical move is to ask a better first question:
+
+[quote]
+Not "which of these forty things is broken?" but "what would have to be true for
+*any* of them to work?"
+
+That second question has a short answer. There is a list — a +lockfile+ — and for
+anything to run, two things must hold:
+
+. every name in the list is defined somewhere;
+. no name secretly points at itself.
+
+Two rules. No list of forty suspects. The whole file went from
+"unreadably big" to "three numbers":
+
+----
+23 records · 0 names not defined · 0 names pointing at themselves
+----
+
+Two seconds to check, whether the file has 180 lines or 18,000. That is the whole
+trick: *find the small number that stands in for the big thing.*
+
+== 2. Zero is a very strong word
+
+The clue that cracked it was not an error message. It was a zero:
+
+[source]
+----
+referenced_workflows: []
+----
+
+Not "the wrong thing ran". *Nothing* ran. "There is no such thing here" is a
+statement about existence — and "does this exist?" is the question mathematics was
+built for. One glance settles it. "Which of these forty things is bad?" cannot be
+settled by glancing at anything.
+
+== 3. One counterexample beats twenty guesses
+
+I had a theory: "the far-away library I borrowed has a broken list; borrow a
+different version." It sounded good. It was wrong.
+
+I changed exactly *one* thing per attempt, five times. Every time, the run still
+reported that empty list. Five well-aimed shots killed the theory cleanly.
+
+This is the bargain maths offers: you do not have to be right, you only have to be
+*checkable*. One counterexample and an idea is dead — no arguing, no "well it
+worked on my machine". Being wrong fast and precisely is worth more than being
+vaguely right.
+
+== 4. The honest bit (read this one twice)
+
+The maths did not hand me the answer. It gave me a sharp way to be wrong.
+
+And here is the part I got wrong, which is more interesting than the part I got
+right. Later, I wrote down a rule: "a record must name the version, never point at
+itself." It looked beautiful. I ran a counter over four repositories to check it —
+and the rule *failed immediately*:
+
+[cols="3,1,1",options="header"]
+|===
+|Repository |Records |Obey the rule?
+|metadatastician/standards |33 |yes
+|ssg-collection |9 |yes
+|echidna |45 |**no — 16 disagree**
+|gitbot-fleet |21 |**no — 15 disagree**
+|===
+
+The last two are *doing exactly what my rule called impossible*. So the rule was
+not the real rule. It was a rule I had invented because it felt tidy.
+
+Why does this matter? Because a tidy rule about the wrong thing is worse than no
+rule at all: it makes you confident, and it makes you delete working code.
+
+Nobody in a story ever says "and then my clever theory turned out to be a bit
+wrong". I am saying it, because it is the most useful sentence here:
+
+[quote]
+Always test the rule you are proudest of.
+
+== 5. What maths is genuinely good at, and what it is not
+
+Maths answers *"does this hold?"* — superbly, and forever. Count it once, and
+anyone can re-count it and get the same number.
+
+Maths does **not** answer *"which of these two policies do we want?"* Two
+workflows are still genuinely undecided, not because the counting failed, but
+because choosing needs a person. People oversell mathematics by pretending it
+makes choices for us. It does something better: it makes clear which parts are
+*checkable* and which parts are *yours to decide*.
+
+== The one-liner
+
+[quote]
+Speedrunners do not try every door. They work out which doors *can* open, then go
+straight there.
+
+== Words to take away
+
+* *Invariant* — something that must be true, however the rest changes.
+* *Counterexample* — one case that kills a rule. Worth more than ten agreements.
+* *Closed* — every name in the list is defined in the list. Nothing dangles.
+* *Forgery / provenance* — a name is not an identity. A well-known repo can be
+  deleted and its name taken by someone else; the number behind the name cannot.
+  Ordinary common sense checks the name. Mathematics checks the number.
