@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath) <6759885+hyperpolymath@users.noreply.github.com>
+= ADR-0003 — Treat actions.lock as a checked closed set, not a maintained artifact
+:revdate: 2026-12-11
+:status: PROPOSED
+
+== Context
+
+Repointing the reusable callers at `metadatastician/standards@8f2ee508` in #77
+made every reusable workflow in this repository fail at `Set up job`, with zero
+steps and no check run:
+
+----
+Unable to resolve action `actions/checkout@3d3c42e5…`: invalid lockfile pin
+----
+
+Five repins inside that repository did not clear it (branch
+`arena/c5fd30f6-ssg-collection`, one push per attempt, watching
+`gh api .../runs/<id> -q .referenced_workflows`). `proven-cicd-and-workflows`
+does resolve, and is adopted for the scanner.
+
+The interesting part is *why the debugging was expensive*. We were treating the
+lockfile as an artifact to keep tidy by hand. That is the wrong model, and it is
+what this ADR replaces.
+
+=== What we measured before deciding anything
+
+Every claim below is a `gh api` read of `main` on 2026-12-11, re-runnable with
+`docs/lockfile-invariants/audit.py`.
+
+[cols="3,1,1,1,1",options="header"]
+|===
+|Repository |Records |Closed |Provenance on all |`commit = sha1(pin)`
+|metadatastician/standards |33 |yes |yes |33/33 (generated)
+|ssg-collection |9 |yes |yes |9/9 (generated)
+|echidna |45 |yes |yes |**29/45**
+|gitbot-fleet |21 |yes |yes |**6/21**
+|k9-ecosystem |3 |yes |yes |3/3
+|pandoc-extensions |0 (no lock) |n/a |n/a |runs green
+|===
+
+Three findings, each of which changes a decision:
+
+. **Closure holds everywhere, including in the repositories that are red.** A
+  dangling edge is not what broke us.
+. **Provenance (owner_id + repo_id) is present on 100% of records in every
+  repository.** The field everyone ignores is the one that never drifted.
+. **`commit = sha1(pin)` holds only in generated locks**, and fails in the two
+  hand-maintained locks — which pin *both* `actions/checkout@v7.0.1` and
+  `actions/checkout@3d3c42e5…`, each record self-consistent. It is a property of
+  the *generator*, not of validity. Enforcing it as a policy would delete
+  working records.
+
+We had already written that third rule down as an invariant. The counterexample
+found it in one run. That is the argument for the model below: not that
+mathematics makes us right, but that it makes us *checkably wrong* before we
+commit a clean-up that removes something load-bearing.
+
+== Decision
+
+Adopt a three-level model. Each level is checkable by counting, and the level a
+property belongs to is decided by measurement, not by taste.
+
+=== Level 1 — Shape: checked, never negotiated
+
+Boolean, computable from the file alone, no network:
+
+* **Closed** — every ref under `workflows:` and inside any nested `uses:` has its
+  own top-level record.
+* **Well-formed** — keys match `owner/repo@ref`; `commit` matches
+  `sha1-<40 hex>`.
+* **Acyclic** — the nested `uses:` graph has no cycle.
+
+Violating any of these is rejected at `Set up job`. This is the only level that
+is a hard gate.
+
+=== Level 2 — Provenance: computed from the network, drifting only on forgery
+
+`(owner_id, repo_id)` is checked against the live API. Measured 100% coverage, so
+this is free to enforce. It is a *conservative extension* of level 1: it accepts
+everything the runner accepts, and additionally catches the case the shape checks
+cannot see — the repository renamed, transferred, deleted or re-registered under
+the same name. A name is not an identity; the number behind it is.
+
+=== Level 3 — Freshness: a ratchet, not a gate
+
+"Every pin has a newer upstream release" is advisory. It is a *cost* signal, never
+a correctness one. It must not block, because a stale pin still starts.
+
+=== The part that replaces maintenance
+
+A lockfile is a **dependency graph with a certificate**: records are edges,
+provenance is the certificate, and the certificate is what lets anyone re-check
+the graph without trusting whoever wrote it. Generated locks already satisfy
+levels 1 and 2 — *this repository's did, at every point during the outage*. So:
+
+* **Never audit a generated lock.** Audit the generator, and let it repair.
+  `proven-cicd-and-workflows/.github/workflows/actions-lock-recovery.yml`
+  already does exactly this (it generates a candidate; it never commits policy).
+* Hand-maintained locks are the maintenance source. `gitbot-fleet` at 6/21 is
+  what a hand-maintained lock looks like after a year.
+* Where the lock has been hand-edited, **delete and regenerate** rather than
+  fix. A regenerated lock is in the shape the runner accepts *by construction* —
+  which is the whole reason generated locks were never the thing that broke.
+
+== Consequences
+
+. This repository's lock needs no ongoing work. It is generated and it is closed;
+   the outage was callee-side.
+. `check-lock-pin-contract.sh` in `metadatastician/standards` enforces levels 1
+   and 2. It must **not** be extended to `commit = sha1(pin)` — the echidna and
+   gitbot-fleet records above are why.
+. The repair order in the estate (`gh actions-lock` → `relock-sha-keys.sh` →
+   `complete-job-refs.sh` → `close-lock.sh` → `prune-stale.sh`) is the correct
+   remedy shape and stays. Nothing here replaces it; this ADR says which level
+   each step is serving.
+. A caller-side record is **not** required: `k9-ecosystem` and
+   `pandoc-extensions` run the scanner green with no record of that callee at
+   all, and no lockfile at all in the second case. Do not add one.
+. Freshness debt is reported, never enforced. If it is ever to be enforced it
+   needs a shrink-only ledger with a naming ratchet, not a date.
+
+== What this ADR does not claim
+
+It does not explain why `metadatastician/standards` fails to resolve from this
+repository while `proven-cicd-and-workflows` succeeds. The measured facts are that
+the failing repos include `k9-ecosystem`, which is red on the same call and is in
+a different owner, and that the one combination that starts here is the
+pre-transfer `hyperpolymath/standards` slug *plus* a legacy lock record shape.
+That is a platform behaviour, not a property we can derive, and pretending
+otherwise is exactly the failure mode this document is about.
+
+== Alternatives considered
+
+Only pinning full SHAs in workflow files and deleting every lockfile.
+*Rejected:* `pandoc-extensions` shows it can work, but it discards provenance
+and gives up the certificate — and the whole point of level 2 is that the
+certificate is checkable by someone who does not trust the author.

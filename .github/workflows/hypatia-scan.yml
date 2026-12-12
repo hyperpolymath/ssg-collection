@@ -2,6 +2,10 @@
 # This workflow is managed by gh actions-lock.
 name: Hypatia Security Scan
 
+# Pin note: see .github/workflows/secret-scanner.yml. Do not repin to
+# metadatastician/standards without confirming a run reports a non-empty
+# `referenced_workflows`; an empty list there means the gate never executed.
+
 on:
   push:
     branches: [main, master, develop]
